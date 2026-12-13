@@ -35,6 +35,12 @@ class frigate extends eqLogic
   private const FRIGATE_CONNECT_TIMEOUT = 5;
   /** Durée maximum d'une requête à l'API de Frigate, en secondes : large, pour un serveur lent ou chargé. */
   private const FRIGATE_TIMEOUT = 60;
+  /** Taille maximum d'une image (snapshot, miniature, aperçu GIF) téléchargée de Frigate : 50 Mo. */
+  private const MEDIA_MAX_IMAGE_BYTES = 50 * 1024 * 1024;
+  /** Taille maximum d'un clip téléchargé de Frigate : 2 Go. */
+  private const MEDIA_MAX_CLIP_BYTES = 2 * 1024 * 1024 * 1024;
+  /** Espace disque laissé libre après un téléchargement : 200 Mo. */
+  private const MEDIA_DISK_MARGIN = 200 * 1024 * 1024;
 
   /** Fichier témoin du dossier data, interrogé par checkDataFolderProtection(). */
   private const DATA_WITNESS_FILE = 'controle.txt';
@@ -1046,6 +1052,41 @@ class frigate extends eqLogic
     return $matches[1];
   }
 
+  /** Paramètres de l'image en direct transmis sans session complète, avec leurs bornes [min, max]. */
+  private const PROXY_LIVE_PARAMS = [
+    'timestamp' => [0, 1],
+    'bbox'      => [0, 1],
+    'zones'     => [0, 1],
+    'mask'      => [0, 1],
+    'motion'    => [0, 1],
+    'regions'   => [0, 1],
+    'quality'   => [1, 100],
+    'height'    => [1, 2160],
+  ];
+
+  /**
+   * Réécrit l'URL de l'image en direct demandée sans session complète (clé de caméra ou profil restreint) : seuls
+   * les paramètres d'affichage connus sont gardés, en entiers bornés.
+   *
+   * Un appelant qui ne détient que la clé d'une caméra ne peut ainsi demander ni redimensionnement démesuré, ni
+   * paramètre que l'API de Frigate ajouterait plus tard.
+   *
+   * @param string $url URL retournée par proxyTarget(), validée par proxyKeyCamera()
+   * @return string
+   */
+  public static function proxyLiveUrl($url)
+  {
+    $base = strtok((string) $url, '?');
+    parse_str((string) parse_url((string) $url, PHP_URL_QUERY), $query);
+    $params = [];
+    foreach (self::PROXY_LIVE_PARAMS as $name => [$min, $max]) {
+      if (isset($query[$name]) && is_string($query[$name]) && preg_match('/^\d{1,6}$/', $query[$name]) === 1) {
+        $params[$name] = max($min, min($max, (int) $query[$name]));
+      }
+    }
+    return $base . ($params === [] ? '' : '?' . http_build_query($params));
+  }
+
   /**
    * Indique si l'utilisateur connecté voit toutes les caméras : profils admin et utilisateur.
    *
@@ -1383,8 +1424,13 @@ class frigate extends eqLogic
    */
   public static function createEvent($camera, $label, $video = 1, $duration = 20, $score = 30, $subLabel = '', $preCapture = null)
   {
+    // Le nom de la caméra entre dans le chemin de l'URL : il doit être celui d'une caméra de Frigate
+    if (!self::isSafeCameraName($camera)) {
+      log::add(__CLASS__, 'warning', "║ CreateEvent : nom de caméra invalide, évènement non créé : " . json_encode(self::plainText((string) $camera)));
+      return null;
+    }
     $urlfrigate = self::getUrlFrigate();
-    $resultURL = $urlfrigate . "/api/events/" . $camera . "/" . rawurlencode($label) . "/create";
+    $resultURL = $urlfrigate . "/api/events/" . rawurlencode($camera) . "/" . rawurlencode((string) $label) . "/create";
 
     $score = max(0, min(100, floatval($score)));
     $score = $score / 100;
@@ -1423,15 +1469,24 @@ class frigate extends eqLogic
    * La modification n'est prise en compte qu'après un redémarrage de Frigate. Un évènement Jeedom
    * frigate::config signale la mise à jour à l'interface.
    *
+   * Le chemin se limite à des segments [A-Za-z0-9_-] séparés par des points, et la valeur est encodée : un
+   * « & » ou un « = » dans la valeur ne peut pas ajouter un autre paramètre à la requête.
+   *
    * @param string $config Paramètre sous la forme chemin=valeur, par exemple cameras.jardin.enabled=true
-   * @return mixed Réponse de Frigate, null en cas d'échec
+   * @return mixed Réponse de Frigate, null en cas d'échec ou de paramètre invalide
    * @todo Ajouter des méthodes qui l'appellent pour d'autres paramètres du fichier de configuration.
    */
   public static function saveConfig($config)
   {
     log::add(__CLASS__, 'debug', "╔════════════════════════ :fg-success:START SAVE CONFIG:/fg: ═══════════════════");
+    $query = self::configSetQuery($config);
+    if ($query === null) {
+      log::add(__CLASS__, 'warning', "║ saveConfig : paramètre invalide, configuration non modifiée : " . json_encode(self::plainText((string) $config)));
+      log::add(__CLASS__, 'debug', "╚════════════════════════ :fg-warning:ERREURS:/fg: ═══════════════════");
+      return null;
+    }
     $urlfrigate = self::getUrlFrigate();
-    $resultURL = $urlfrigate . "/api/config/set?{$config}";
+    $resultURL = $urlfrigate . "/api/config/set?" . $query;
 
     log::add(__CLASS__, 'debug', "║ url : {$resultURL}");
     $response = self::putcURL("saveConfig", $resultURL); //, $params);
@@ -1440,6 +1495,21 @@ class frigate extends eqLogic
 
     log::add(__CLASS__, 'debug', "╚════════════════════════ END SAVE CONFIG ═══════════════════");
     return $response;
+  }
+
+  /**
+   * Retourne la query string de /api/config/set pour un paramètre chemin=valeur, ou null s'il est invalide.
+   *
+   * @param string $config Paramètre sous la forme chemin=valeur
+   * @return string|null
+   */
+  public static function configSetQuery($config)
+  {
+    $parts = explode('=', (string) $config, 2);
+    if (count($parts) !== 2 || preg_match('/^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/', $parts[0]) !== 1) {
+      return null;
+    }
+    return $parts[0] . '=' . rawurlencode($parts[1]);
   }
 
   /**
@@ -4760,17 +4830,59 @@ class frigate extends eqLogic
    * à la fin : un téléchargement interrompu ne laisse pas de fichier partiel, que saveURL() prendrait ensuite pour
    * un fichier complet. Une réponse HTTP d'erreur (404…) fait échouer l'ouverture du flux.
    *
+   * Seule l'API du serveur Frigate configuré est joignable (voir proxyTarget()) : ni fichier local (file://,
+   * php://…), ni autre serveur, ni redirection. La taille est plafonnée (voir mediaMaxBytes()) et l'espace libre
+   * vérifié : un serveur qui enverrait un flux sans fin ne remplit pas le disque de Jeedom.
+   *
    * @param string $url  URL du média
    * @param string $path Chemin du fichier de destination
    * @return bool
    */
   private static function downloadToFile($url, $path)
   {
+    $target = self::proxyTarget($url);
+    if ($target === null) {
+      log::add(__CLASS__, 'warning', "║ Téléchargement refusé, l'URL ne vise pas l'API du serveur Frigate configuré : " . json_encode(self::plainText((string) $url)));
+      return false;
+    }
+    $maxBytes = self::mediaMaxBytes($path);
+
     // timeout : durée maximum sans recevoir de données, pas la durée totale du téléchargement
-    $context = stream_context_create(['http' => ['timeout' => self::FRIGATE_TIMEOUT]]);
-    $in = @fopen($url, 'rb', false, $context);
+    $context = stream_context_create(['http' => [
+      'timeout' => self::FRIGATE_TIMEOUT,
+      'follow_location' => 0,
+    ]]);
+    $in = @fopen($target, 'rb', false, $context);
     if ($in === false) {
-      log::add(__CLASS__, 'debug', "║ Le fichier n'existe pas ou une erreur s'est produite : " . $url);
+      log::add(__CLASS__, 'debug', "║ Le fichier n'existe pas ou une erreur s'est produite : " . $target);
+      return false;
+    }
+
+    // Sans redirection suivie, une réponse 3xx ouvre quand même le flux : seule une réponse 200 est acceptée
+    $meta = stream_get_meta_data($in);
+    $status = null;
+    $expected = null;
+    foreach ((array) ($meta['wrapper_data'] ?? []) as $header) {
+      if (preg_match('#^HTTP/\S+\s+(\d{3})#', (string) $header, $matches) === 1) {
+        $status = (int) $matches[1];
+      } elseif (preg_match('/^Content-Length:\s*(\d+)/i', (string) $header, $matches) === 1) {
+        $expected = (int) $matches[1];
+      }
+    }
+    if ($status !== 200) {
+      fclose($in);
+      log::add(__CLASS__, 'debug', "║ Réponse HTTP " . json_encode($status) . " pour " . $target . ", fichier non téléchargé.");
+      return false;
+    }
+    if ($expected !== null && $expected > $maxBytes) {
+      fclose($in);
+      log::add(__CLASS__, 'warning', "║ Fichier trop volumineux (" . $expected . " octets, maximum " . $maxBytes . ") : " . $target);
+      return false;
+    }
+    $freeSpace = @disk_free_space(dirname($path));
+    if ($freeSpace !== false && $freeSpace < ($expected ?? 0) + self::MEDIA_DISK_MARGIN) {
+      fclose($in);
+      log::add(__CLASS__, 'warning', "║ Espace disque insuffisant (" . (int) $freeSpace . " octets libres), fichier non téléchargé : " . $target);
       return false;
     }
 
@@ -4778,31 +4890,42 @@ class frigate extends eqLogic
     $out = @fopen($tmpPath, 'wb');
     if ($out === false) {
       fclose($in);
-      log::add(__CLASS__, 'debug', "║ Échec de l'enregistrement du fichier : " . $url);
+      log::add(__CLASS__, 'debug', "║ Échec de l'enregistrement du fichier : " . $target);
       return false;
     }
 
-    $bytes = stream_copy_to_stream($in, $out);
+    // Un octet de plus que le maximum : un flux qui le dépasse est détecté sans être lu en entier
+    $bytes = stream_copy_to_stream($in, $out, $maxBytes + 1);
     $meta = stream_get_meta_data($in);
     fclose($in);
     $closed = fclose($out);
 
-    // Connexion coupée en route : moins d'octets que n'en annonce le serveur. Le dernier Content-Length est
-    // celui de la réponse finale, après une éventuelle redirection.
-    $expected = null;
-    foreach ((array) ($meta['wrapper_data'] ?? []) as $header) {
-      if (preg_match('/^Content-Length:\s*(\d+)/i', (string) $header, $matches) === 1) {
-        $expected = (int) $matches[1];
-      }
-    }
+    // Connexion coupée en route : moins d'octets que n'en annonce le serveur
     $truncated = $expected !== null && $bytes !== $expected;
+    $tooBig = $bytes !== false && $bytes > $maxBytes;
+    if ($tooBig) {
+      log::add(__CLASS__, 'warning', "║ Fichier trop volumineux (plus de " . $maxBytes . " octets) : " . $target);
+    }
 
-    if ($bytes === false || $bytes === 0 || $truncated || !empty($meta['timed_out']) || !$closed || !rename($tmpPath, $path)) {
+    if ($bytes === false || $bytes === 0 || $truncated || $tooBig || !empty($meta['timed_out']) || !$closed || !rename($tmpPath, $path)) {
       @unlink($tmpPath);
-      log::add(__CLASS__, 'debug', "║ Échec du téléchargement du fichier : " . $url);
+      log::add(__CLASS__, 'debug', "║ Échec du téléchargement du fichier : " . $target);
       return false;
     }
     return true;
+  }
+
+  /**
+   * Retourne la taille maximum d'un média téléchargé de Frigate, selon son type.
+   *
+   * @param string $path Chemin du fichier de destination
+   * @return int Octets
+   */
+  private static function mediaMaxBytes($path)
+  {
+    return strtolower(pathinfo((string) $path, PATHINFO_EXTENSION)) === 'mp4'
+      ? self::MEDIA_MAX_CLIP_BYTES
+      : self::MEDIA_MAX_IMAGE_BYTES;
   }
 
   /**
