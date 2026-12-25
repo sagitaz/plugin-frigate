@@ -4,7 +4,7 @@
 >
 >S'il n'y a pas d'information sur la mise à jour, c'est que celle-ci concerne uniquement de la mise à jour de documentation, de traduction ou de texte.
 
-# 13/12/2026 Beta 1.6.3
+# 25/12/2026 Beta 1.6.3
 - Correctifs de sécurité : les médias ne sont téléchargés que depuis l'API du serveur Frigate configuré, sans redirection, avec une taille maximum (50 Mo par image, 2 Go par clip) et un contrôle de l'espace disque libre
 - Le lien « SNAPSHOT LIVE » ouvert sans session Jeedom ne transmet plus à Frigate que les paramètres d'affichage de l'image, bornés
 - Création d'évènement et modification de la configuration de Frigate : nom de caméra et paramètres vérifiés avant l'envoi
