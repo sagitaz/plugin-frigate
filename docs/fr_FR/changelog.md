@@ -9,6 +9,8 @@
 - Le lien « SNAPSHOT LIVE » ouvert sans session Jeedom ne transmet plus à Frigate que les paramètres d'affichage de l'image, bornés
 - Création d'évènement et modification de la configuration de Frigate : nom de caméra et paramètres vérifiés avant l'envoi
 - Compatible avec Frigate 0.18.4 (correctif de sécurité de Frigate, sans changement pour le plugin)
+- Nouvelle commande « Lien image » sur les caméras : le lien de la dernière capture manuelle, à envoyer tel quel dans une notification (voir la documentation, « Création d'une capture instantanée »)
+- Documentation : Debian 12 et Jeedom 4.6 minimum
 
 # 21/11/2026 Beta 1.6.2
 - Correctifs de sécurité

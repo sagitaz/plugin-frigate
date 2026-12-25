@@ -3759,6 +3759,38 @@ class frigate extends eqLogic
     $cmd->save();
   }
   /**
+   * Crée la commande « Lien image » d'une caméra, si elle ne l'a pas déjà, même renommée.
+   *
+   * Elle contient le lien signé de la dernière capture manuelle (voir createSnapshot()), à envoyer tel quel
+   * dans une notification. « URL image » garde le chemin du fichier, qui ne s'ouvre pas dans un navigateur.
+   *
+   * @param eqLogic $eqLogic Équipement caméra
+   * @return void
+   */
+  private static function createCaptureLinkCmd($eqLogic)
+  {
+    if (!is_object($eqLogic->getCmd('info', 'link_capture'))) {
+      self::createCmd($eqLogic->getId(), "Lien image", "string", "", "link_capture", "", 0, null, 0);
+    }
+  }
+
+  /**
+   * Crée la commande « Lien image » des caméras qui ne l'ont pas encore.
+   *
+   * Appelée à la mise à jour du plugin, pour ne pas avoir à relancer la recherche des caméras.
+   *
+   * @return void
+   */
+  public static function createCaptureLinkCmds()
+  {
+    foreach (eqLogic::byType('frigate') as $eqLogic) {
+      if (strpos($eqLogic->getLogicalId(), 'eqFrigateCamera_') === 0) {
+        self::createCaptureLinkCmd($eqLogic);
+      }
+    }
+  }
+
+  /**
    * Crée les commandes communes à toutes les caméras.
    *
    * Création d'évènement, capture d'image, liens RTSP et snapshot live, activation de la caméra. Les liens et
@@ -3775,6 +3807,7 @@ class frigate extends eqLogic
     $cmd->save();
     $infoCmd = self::createCmd($eqlogicId, "URL image", "string", "", "info_url_capture", "", 0, null, 0);
     $infoCmd->save();
+    self::createCaptureLinkCmd($eqlogic);
     $cmd = self::createCmd($eqlogicId, "Capturer une image", "other", "", "action_create_snapshot", "", 1, $infoCmd, 0, "action");
     $cmd->save();
 
@@ -4974,7 +5007,10 @@ class frigate extends eqLogic
     // Mise à jour des commandes existantes uniquement : les commandes d'évènement
     // ne sont créées qu'à la réception du premier évènement Frigate.
     log::add(__CLASS__, 'debug', "║ Mise à jour des commandes.");
+    // « Lien image » est écrit avant « URL image » : un scénario déclenché par cette dernière lit déjà le bon lien.
+    $urlJeedom = network::getNetworkAccess('external') ?: network::getNetworkAccess('internal');
     $cmdValues = [
+      'link_capture'     => $urlJeedom . self::mediaUrl($url, true),
       'info_url_capture' => $url,
       'info_label'       => 'capture',
       'info_score'       => 0,
