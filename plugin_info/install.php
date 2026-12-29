@@ -121,6 +121,7 @@ function frigate_update()
     frigate::addMessages();
     frigate::deleteLatestFile();
     frigate::refreshSnapshotLinks();
+    frigate::createCaptureLinkCmds();
     frigate::protectDataFolder();
     Log::add("frigate", 'info', 'Finish Update');
 }
