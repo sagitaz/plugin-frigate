@@ -23,14 +23,11 @@ Merci
 
 
 # <u>Pré-requis</u>
-### Stable
-- Jeedom 4.4.0 minimum
-- Debian 11 (Bullseye) minimum
-- Frigate 0.16.0 minimum
-### Beta
 - Jeedom 4.6.0 minimum
 - Debian 12 (Bookworm) minimum
 - Frigate 0.16.0 minimum
+
+Debian 11 (Bullseye) n'est plus pris en charge depuis la version 1.6.0 du plugin : aucun support ne sera donné sur cette version. Mettez à jour votre système avant de demander de l'aide.
 
 Le plugin n'installe pas et ne configure pas le serveur Frigate, il vous faut donc l'installer et le configurer vous-même. Voir la documentation officielle de Frigate pour plus d'informations.
 
@@ -100,7 +97,7 @@ Un évènement dont la fin n'a jamais été reçue (coupure MQTT, redémarrage d
 
 #### Sécurité des liens
 - **Liens « SNAPSHOT LIVE »** : le bouton **Régénérer la clé** change la clé des liens vers l'image en direct. Les anciens liens ne s'ouvrent plus sans connexion à Jeedom ; les commandes SNAPSHOT LIVE reçoivent les nouveaux. Une application qui a enregistré le lien (JeeMate…) doit relire la commande.
-- **Liens des médias déjà envoyés** : le bouton **Révoquer les liens** rend inutilisables tous les liens des médias déjà envoyés dans les notifications, avant leur expiration. À utiliser si un lien a été transféré à quelqu'un qui ne devait pas le voir.
+- **Liens des médias déjà envoyés** : le bouton **Révoquer les liens** rend inutilisables tous les liens des médias déjà envoyés dans les notifications, avant leur expiration. À utiliser si un lien a été transféré à quelqu'un qui ne devait pas le voir. Le lien de la commande **Lien image** est révoqué aussi : la prochaine capture en donne un nouveau.
 
 #### Fonctionnalités
 - **Cron** : sélectionner le cron voulu.
@@ -188,7 +185,7 @@ Refresh de l'image suivant votre configuration.
 ##### Toutes les caméras
 Les informations sur le dernier évènement de la caméra : caméra, label, score, top score, zones, id, type, timestamp, durée, clip disponible, snapshot disponible, URL snapshot, URL clip et URL thumbnail. Et les statistiques de la caméra.
 
-Les commandes **URL snapshot**, **URL clip** et **URL thumbnail** contiennent le chemin du fichier, de la forme **``/plugins/frigate/data/...``**. Le dossier data est fermé : ce chemin ne s'ouvre pas dans un navigateur. Il sert à retrouver le fichier sur le disque, en ajoutant **``/var/www/html``** devant. Pour un lien à envoyer, utilisez les tags des actions (**#snapshot#**, **#clip#**…).
+Les commandes **URL snapshot**, **URL clip** et **URL thumbnail** contiennent le chemin du fichier, de la forme **``/plugins/frigate/data/...``**. Le dossier data est fermé : ce chemin ne s'ouvre pas dans un navigateur. Il sert à retrouver le fichier sur le disque, en ajoutant **``/var/www/html``** devant. Pour un lien à envoyer, utilisez les tags des actions (**#snapshot#**, **#clip#**…). Pour une capture manuelle, utilisez la commande **Lien image** (voir Création d'une capture instantanée).
 
 L'info **LABEL** correspond à l'objet qui a déclenché la détection (person, vehicle, cat, dog, etc...)
 
@@ -199,6 +196,7 @@ L'info **LABEL** correspond à l'objet qui a déclenché la détection (person, 
 - **Détection en cours** : dès que Frigate voit un changement, il passe à 1 (nuages, luminosité, personne, etc...)
 - **Détection xxx** : pour chaque caméra sera ajouté un état qui indique si une détection active est en cours ou non pour chaque objet configuré. Par exemple, si vous avez une caméra avec un personnage, un véhicule, une vache, etc., vous aurez 3 états : personne, vache, véhicule. Si vous cochez "visible", l'icône sera présente sur le widget lorsqu'il y aura une détection. L'icône est à personnaliser dans les paramètres de la commande. Seuls les objets en mouvement comptent : un objet immobile, par exemple une voiture garée, laisse la commande à 0, même si Frigate le voit toujours.
 - **Détection tout** : Si un objet en déplacement est détecté, alors la commande passe à 1. Lorsque Frigate ne détecte plus de mouvement ou que l'objet est immobile, la commande repasse à 0. Si la commande Détection tout est à 0, alors les autres commandes de détection seront forcées à 0.
+- **Son xxx** et **Son tout** (masquées par défaut) : si la détection audio est activée dans la configuration de Frigate, une commande est créée pour chaque son écouté par la caméra (**``listen``** : bark, speech, fire_alarm, etc.). Elle passe à 1 quand Frigate entend le son, et repasse à 0 quand il ne l'entend plus depuis la durée **``max_not_heard``** de Frigate (30 secondes par défaut). **Son tout** est à 1 tant qu'au moins un son est détecté. Pour créer les commandes, cliquez sur **Rechercher / MAJ** ; à défaut, chacune est créée à la première détection du son.
 - **Statut flux détection / enregistrement / audio** (Frigate 0.18 ou plus, masquées par défaut) : online, offline ou disabled pour chaque flux de la caméra. Frigate relance un flux hors ligne, la valeur peut donc alterner entre offline et online : attendre qu'elle reste stable avant d'agir, par exemple avec une condition de durée dans le scénario.
 
 Les commandes **Détection xxx** et **Détection tout** suivent la classification de Frigate : après un redémarrage de Frigate ou une perte de suivi, un objet immobile peut être brièvement considéré comme en mouvement.
@@ -363,6 +361,8 @@ Pour une notification automatique, ajouter frigate=#jeemate# (JeeMate v3)
 - **snapshot** : dans le champ titre : **``title=votre titre;;bigPicture=#snapshot#;;frigate=#jeemate#``**
 - **clip** : dans le champ titre : **``title=votre titre;;bigPicture=#clip#;;frigate=#jeemate#``**
 
+Pour envoyer une capture manuelle depuis un scénario, voir **Envoyer une capture dans une notification**, dans « Création d'une capture instantanée ».
+
 #### Plugin Telegram
 Testez les 2 commandes snapshot. Selon les configurations, il se peut qu'une des deux ne fonctionne pas.
 - **snapshot** : dans le champ options : **``title=votre titre | snapshot=#snapshot#``**
@@ -423,13 +423,40 @@ Afficher seulement les événements d'une ou plusieurs caméras, seulement d'un 
 
 Vous ne souhaitez pas créer un évènement manuellement, mais vous souhaitez avoir une capture instantanée de la caméra ? Vous pouvez créer une action sur la caméra qui va capturer l'image de la caméra.
 
-Dans les actions des caméras se trouvent deux commandes :
-- Capturer une image (action)
-- URL image (info)
+Dans les commandes des caméras s'en trouvent trois pour les captures :
+- **Capturer une image** (action) : enregistre l'image de la caméra
+- **Lien image** (info) : le lien de la dernière capture, à envoyer dans une notification
+- **URL image** (info) : le chemin du fichier de la dernière capture
 
 Chaque capture est aussi enregistrée comme un évènement avec le label **capture**, visible sur la page Events. Les captures sont supprimées selon les mêmes règles que les évènements (ancienneté et taille du dossier data) : mettez en favori celles que vous voulez garder.
 
-L'URL est de la forme **``/plugins/frigate/data/snapshots/id_snapshot.jpg``**. Le dossier data est fermé : cette URL ne s'ouvre pas dans un navigateur, même avec l'adresse de Jeedom devant. Elle sert à retrouver le fichier sur le disque.
+### Envoyer une capture dans une notification
+Une capture manuelle ne déclenche pas les actions de la caméra : les tags **#snapshot#**, **#clip#**… ne sont donc pas disponibles dans un scénario. Utilisez la commande **Lien image**, qui contient l'adresse complète de l'image. Ce lien s'ouvre sans connexion à Jeedom et expire après la durée **Validité des liens des médias** de la configuration du plugin.
+
+#### Avec la commande Lien image
+Dans un scénario, ajoutez deux actions, dans cet ordre :
+1. la commande **``#[Objet][Caméra][Capturer une image]#``**
+2. votre commande de notification, avec le lien de l'image :
+   - **JeeMate**, dans le champ titre : **``title=votre titre;;bigPicture=#[Objet][Caméra][Lien image]#``**
+   - **Telegram**, dans le champ options : **``title=votre titre | snapshot=#[Objet][Caméra][Lien image]#``**
+   - **NTFY**, dans le champ options : **``Title:votre titre;Attach:#[Objet][Caméra][Lien image]#``**
+
+Remplacez **[Objet][Caméra]** par votre caméra, en choisissant la commande avec le bouton de sélection du scénario. N'ajoutez pas l'adresse de Jeedom devant : elle est déjà dans le lien.
+
+#### Avec un bloc code
+Pour les versions 1.6.1 et 1.6.2 du plugin, qui n'ont pas la commande **Lien image**, le lien se crée dans un bloc code du scénario, placé entre la capture et la notification :
+
+```php
+$image = cmd::byString('#[Objet][Caméra][URL image]#')->execCmd();
+$scenario->setData('snapshot', network::getNetworkAccess('external') . frigate::mediaUrl($image, true));
+```
+
+Le lien est alors dans la variable **snapshot**. Par exemple avec JeeMate, dans le champ titre : **``title=votre titre;;bigPicture=variable(snapshot)``**
+
+La commande **URL image** doit contenir le chemin d'origine : ce bloc code ne fonctionne pas si vous avez ajouté le calcul ci-dessous.
+
+### Retrouver le fichier sur le disque
+La commande **URL image** est de la forme **``/plugins/frigate/data/snapshots/id_snapshot.jpg``**. Le dossier data est fermé : cette URL ne s'ouvre pas dans un navigateur, même avec l'adresse de Jeedom devant. Elle sert à retrouver le fichier sur le disque.
 
 Pour ceux ayant besoin du path, vous pouvez mettre ceci dans configuration, calcul et arrondi de la commande info :
 
@@ -451,7 +478,7 @@ Visualiser les logs de votre serveur Frigate : Frigate, go2rtc et nginx. Le bout
 # <u>Cron</u>
 **Si vous n'utilisez pas MQTT** : un cron régulier vous permet de récupérer les derniers events et donc d'exécuter les actions associées.
 
-**Si vous utilisez MQTT** : tous les nouveaux events sont reçus automatiquement, un cron heure ou jour est suffisant : il permet de mettre à jour les infos de l'évènement.
+**Si vous utilisez MQTT** : tous les nouveaux events sont reçus automatiquement, un cron heure ou jour est suffisant : il permet de mettre à jour les infos de l'évènement. Exception : l'évènement d'un son détecté seul, sans objet à l'image, n'est récupéré qu'au cron suivant (30 minutes au plus court). Pour réagir tout de suite à un son, utilisez les commandes **Son xxx** de la caméra.
 
 Dans tous les cas, laisser au moins un cron actif car il sera vérifié à chaque fois si les fichiers sauvegardés correspondent bien à un évènement et dans le cas contraire, ils seront supprimés.
 

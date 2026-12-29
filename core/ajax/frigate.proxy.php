@@ -21,12 +21,18 @@ if (!isConnect()) {
         exit;
     }
 }
+$fullSession = isConnect() && frigate::sessionSeesAllCameras();
 @session_write_close();
 
 if ($url === null) {
     error_log('URL non valide ou non fournie');
     header('HTTP/1.1 404 Not Found');
     exit;
+}
+
+# Sans session complète, seuls les paramètres d'affichage connus de l'image en direct sont transmis, bornés
+if (!$fullSession) {
+    $url = frigate::proxyLiveUrl($url);
 }
 
 # Vérifie si le client a déjà l'élément demandé
