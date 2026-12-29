@@ -10,6 +10,7 @@
 - Création d'évènement et modification de la configuration de Frigate : nom de caméra et paramètres vérifiés avant l'envoi
 - Compatible avec Frigate 0.18.4 (correctif de sécurité de Frigate, sans changement pour le plugin)
 - Nouvelle commande « Lien image » sur les caméras : le lien de la dernière capture manuelle, à envoyer tel quel dans une notification (voir la documentation, « Création d'une capture instantanée »)
+- Nouvelles commandes « Son <son> » et « Son tout » sur les caméras dont la détection audio est activée dans Frigate : à 1 tant que le son est détecté (merci anthopocket). Cliquez sur « Rechercher / MAJ » pour les créer
 - Documentation : Debian 12 et Jeedom 4.6 minimum
 
 # 21/11/2026 Beta 1.6.2

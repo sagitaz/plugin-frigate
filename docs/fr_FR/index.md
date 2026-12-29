@@ -196,6 +196,7 @@ L'info **LABEL** correspond à l'objet qui a déclenché la détection (person, 
 - **Détection en cours** : dès que Frigate voit un changement, il passe à 1 (nuages, luminosité, personne, etc...)
 - **Détection xxx** : pour chaque caméra sera ajouté un état qui indique si une détection active est en cours ou non pour chaque objet configuré. Par exemple, si vous avez une caméra avec un personnage, un véhicule, une vache, etc., vous aurez 3 états : personne, vache, véhicule. Si vous cochez "visible", l'icône sera présente sur le widget lorsqu'il y aura une détection. L'icône est à personnaliser dans les paramètres de la commande. Seuls les objets en mouvement comptent : un objet immobile, par exemple une voiture garée, laisse la commande à 0, même si Frigate le voit toujours.
 - **Détection tout** : Si un objet en déplacement est détecté, alors la commande passe à 1. Lorsque Frigate ne détecte plus de mouvement ou que l'objet est immobile, la commande repasse à 0. Si la commande Détection tout est à 0, alors les autres commandes de détection seront forcées à 0.
+- **Son xxx** et **Son tout** (masquées par défaut) : si la détection audio est activée dans la configuration de Frigate, une commande est créée pour chaque son écouté par la caméra (**``listen``** : bark, speech, fire_alarm, etc.). Elle passe à 1 quand Frigate entend le son, et repasse à 0 quand il ne l'entend plus depuis la durée **``max_not_heard``** de Frigate (30 secondes par défaut). **Son tout** est à 1 tant qu'au moins un son est détecté. Pour créer les commandes, cliquez sur **Rechercher / MAJ** ; à défaut, chacune est créée à la première détection du son.
 - **Statut flux détection / enregistrement / audio** (Frigate 0.18 ou plus, masquées par défaut) : online, offline ou disabled pour chaque flux de la caméra. Frigate relance un flux hors ligne, la valeur peut donc alterner entre offline et online : attendre qu'elle reste stable avant d'agir, par exemple avec une condition de durée dans le scénario.
 
 Les commandes **Détection xxx** et **Détection tout** suivent la classification de Frigate : après un redémarrage de Frigate ou une perte de suivi, un objet immobile peut être brièvement considéré comme en mouvement.
@@ -477,7 +478,7 @@ Visualiser les logs de votre serveur Frigate : Frigate, go2rtc et nginx. Le bout
 # <u>Cron</u>
 **Si vous n'utilisez pas MQTT** : un cron régulier vous permet de récupérer les derniers events et donc d'exécuter les actions associées.
 
-**Si vous utilisez MQTT** : tous les nouveaux events sont reçus automatiquement, un cron heure ou jour est suffisant : il permet de mettre à jour les infos de l'évènement.
+**Si vous utilisez MQTT** : tous les nouveaux events sont reçus automatiquement, un cron heure ou jour est suffisant : il permet de mettre à jour les infos de l'évènement. Exception : l'évènement d'un son détecté seul, sans objet à l'image, n'est récupéré qu'au cron suivant (30 minutes au plus court). Pour réagir tout de suite à un son, utilisez les commandes **Son xxx** de la caméra.
 
 Dans tous les cas, laisser au moins un cron actif car il sera vérifié à chaque fois si les fichiers sauvegardés correspondent bien à un évènement et dans le cas contraire, ils seront supprimés.
 

@@ -3386,6 +3386,13 @@ class frigate extends eqLogic
         $valueAudio = $isAudioEnabledForCamera ? $cameraConfig['audio']['enabled'] : $configurationArray['audio']['enabled'];
 
         self::createAudioCmds($frigate->getId(), $valueAudio);
+        // une commande par son écouté
+        $sounds = $cameraConfig['audio']['listen'] ?? $configurationArray['audio']['listen'] ?? [];
+        if (is_array($sounds) && !empty($sounds)) {
+          foreach (array_merge($sounds, ['all']) as $sound) {
+            self::createSoundCmd($frigate->getId(), $sound);
+          }
+        }
       }
 
       // commandes etat des classifications
@@ -3758,6 +3765,67 @@ class frigate extends eqLogic
     $cmd = self::createCmd($eqlogicId, "audio toggle", "other", "", "action_toggle_audio", "JEEMATE_CAMERA_AUDIO_SET_TOGGLE", 0, $infoCmd, 0, "action");
     $cmd->save();
   }
+
+  /**
+   * Crée la commande de détection d'un son d'une caméra : « Son bark », ou « Son tout » pour l'ensemble.
+   *
+   * Le logicalId ne commence pas par info_detect_ : handleAllObject() remettrait le son à 0 dès que la caméra
+   * ne voit plus d'objet.
+   *
+   * @param int|string $eqlogicId Identifiant de l'équipement caméra
+   * @param string     $sound     Son écouté par Frigate, par exemple bark, ou all
+   * @return cmd
+   */
+  private static function createSoundCmd($eqlogicId, $sound)
+  {
+    $name = $sound === 'all' ? "Son tout" : "Son " . $sound;
+    return self::createCmd($eqlogicId, $name, "binary", "", "info_sound_" . $sound, "", 0);
+  }
+
+  /**
+   * Met à jour les commandes de détection de sons d'une caméra.
+   *
+   * Frigate publie <caméra>/audio/<son> à ON quand le son commence, puis à OFF quand il n'est plus entendu
+   * depuis max_not_heard secondes. Le niveau sonore (dBFS, rms), publié chaque seconde, est ignoré.
+   * Un nom de son qui contient autre chose que des lettres, chiffres, tirets ou « _ » est ignoré : il vient
+   * de MQTT et sert de logicalId.
+   *
+   * @param eqLogic              $eqCamera Équipement caméra
+   * @param array<string, mixed> $data     Données reçues sous <caméra>/audio
+   * @return void
+   */
+  private static function updateSoundCmds($eqCamera, $data)
+  {
+    foreach ($data as $sound => $state) {
+      if (in_array($sound, ['state', 'set', 'transcription'], true) || !in_array($state, ['ON', 'OFF'], true)) {
+        continue;
+      }
+      if (!preg_match('/^[\w-]{1,64}$/D', (string) $sound)) {
+        continue;
+      }
+      self::createSoundCmd($eqCamera->getId(), $sound)->event($state === 'ON' ? 1 : 0);
+      log::add('frigate_Detect', 'info', $eqCamera->getHumanName() . ' => son ' . $sound . ' : ' . $state);
+    }
+  }
+
+  /**
+   * Remet à 0 les commandes de détection de sons restées à 1.
+   *
+   * Appelée quand Frigate s'arrête ou démarre : il ne publie pas la fin d'un son interrompu par son arrêt.
+   *
+   * @return void
+   */
+  private static function resetSounds()
+  {
+    foreach (self::byType(__CLASS__) as $eqLogic) {
+      foreach ($eqLogic->getCmd('info') as $cmd) {
+        if (strpos($cmd->getLogicalId(), 'info_sound_') === 0 && $cmd->execCmd() == 1) {
+          $cmd->event(0);
+        }
+      }
+    }
+  }
+
   /**
    * Crée la commande « Lien image » d'une caméra, si elle ne l'a pas déjà, même renommée.
    *
@@ -5299,6 +5367,7 @@ class frigate extends eqLogic
         case 'available':
           $cmd = self::createCmd($eqlogicId, "Disponibilité", "string", "", "info_available", "", 0, null, 0, "info");
           $cmd->event(self::plainText($value));
+          self::resetSounds();
           break;
 
         case 'profile':
@@ -5485,6 +5554,11 @@ class frigate extends eqLogic
           }
         }
         continue;
+      }
+
+      // sons détectés ; l'état de la bascule audio est traité juste après
+      if ($innerKey === 'audio' && is_array($innerValue)) {
+        self::updateSoundCmds($eqCamera, $innerValue);
       }
 
       // états on/off génériques
